@@ -1,0 +1,80 @@
+diff --git a/README.md b/README.md
+index 68601d0..e87340a 100644
+--- a/README.md
++++ b/README.md
+@@ -285,7 +285,7 @@ Stops at the first failing step by default; pass `--continue-on-failure` to run
+ 
+ ### `sdev completion`
+ 
+-Print a shell completion script for `bash`, `zsh`, or `fish`.
++Print a shell completion script for `bash`, `zsh`, or `fish`. Use `sdev completion --list` to print the supported shell names.
+ 
+ ```bash
+ sdev completion bash > /etc/bash_completion.d/sdev   # or: >> ~/.bashrc
+diff --git a/src/commands/completion.ts b/src/commands/completion.ts
+index a76873d..40ddae4 100644
+--- a/src/commands/completion.ts
++++ b/src/commands/completion.ts
+@@ -16,7 +16,8 @@ export function registerCompletion(program: Command): void {
+   program
+     .command("completion")
+     .description(`Print a shell completion script (${SUPPORTED_SHELLS.join(", ")})`)
+-    .argument("<shell>", `Shell to generate a completion script for (${SUPPORTED_SHELLS.join(", ")})`)
++    .argument("[shell]", `Shell to generate a completion script for (${SUPPORTED_SHELLS.join(", ")})`)
++    .option("--list", "List the supported shells")
+     .addHelpText(
+       "after",
+       `
+@@ -26,7 +27,16 @@ Examples:
+   $ sdev completion fish > ~/.config/fish/completions/sdev.fish
+ `
+     )
+-    .action((shell: string) => {
++    .action((shell: string | undefined, options: { list?: boolean }) => {
++      if (options.list) {
++        process.stdout.write(SUPPORTED_SHELLS.join("\n") + "\n");
++        return;
++      }
++      if (!shell) {
++        printError(`Missing required argument 'shell'. Supported: ${SUPPORTED_SHELLS.join(", ")}`);
++        process.exitCode = 1;
++        return;
++      }
+       try {
+         process.stdout.write(getCompletionScript(shell));
+       } catch (err) {
+diff --git a/src/utils/completion.ts b/src/utils/completion.ts
+index 34c0134..fd724da 100644
+--- a/src/utils/completion.ts
++++ b/src/utils/completion.ts
+@@ -61,7 +61,7 @@ export const COMMANDS: CommandSpec[] = [
+     name: "chain",
+     flags: ["--steps", "--network", "--rpc-url", "--continue-on-failure", "--json"],
+   },
+-  { name: "completion", flags: [] },
++  { name: "completion", flags: ["--list"] },
+   // `init`'s --force and `validate`'s no-flags both flatten into this one
+   // list — completion has no notion of "this flag belongs to that specific
+   // subcommand", so --force gets offered under `config validate` too. A
+diff --git a/tests/commands/e2e-offline.test.ts b/tests/commands/e2e-offline.test.ts
+index 9c01412..20854f8 100644
+--- a/tests/commands/e2e-offline.test.ts
++++ b/tests/commands/e2e-offline.test.ts
+@@ -56,6 +56,17 @@ describe("sdev decode / completion (subprocess e2e)", () => {
+       expect(result.stdout).toContain("sdev");
+     });
+ 
++    it("lists the supported shells with --list and no shell argument", () => {
++      const result = run(["completion", "--list"]);
++      expect(result.status).toBe(0);
++      expect(result.stdout).toBe("bash\nzsh\nfish\n");
++    });
++
++    it("exits non-zero when no shell and no --list is given", () => {
++      const result = run(["completion"]);
++      expect(result.status).toBe(1);
++    });
++
+     it("exits non-zero for an unsupported shell", () => {
+       const result = run(["completion", "powershell"]);
+       expect(result.status).toBe(1);
